@@ -34,3 +34,19 @@ func TestLedgerPersistsAndBlocksReplay(t *testing.T) {
 		t.Fatalf("unexpected stats: %#v", stats)
 	}
 }
+
+func TestLedgerRejectsBlankReceiptID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.json")
+	l, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := receipt.Receipt{ID: "", TxHash: "0xdef"}
+	d := receipt.Decision{ReceiptID: r.ID, Accepted: true, CheckedAt: time.Now()}
+	if err := l.Append(r, d); err == nil {
+		t.Fatal("expected error for blank receipt ID, got nil")
+	}
+	if got := l.List(10); len(got) != 0 {
+		t.Fatalf("expected no entries after rejected append, got %#v", got)
+	}
+}
