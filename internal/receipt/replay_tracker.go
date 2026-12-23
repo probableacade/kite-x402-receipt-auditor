@@ -27,7 +27,11 @@ func (rt *ReplayTracker) RecordIfUnseen(txHash string, settledAt time.Time) erro
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 
-	hash := strings.ToLower(txHash)
+	hash := strings.ToLower(strings.TrimSpace(txHash))
+	if hash == "" {
+		return fmt.Errorf("transaction hash cannot be empty")
+	}
+
 	if existing, found := rt.settledHashes[hash]; found {
 		return fmt.Errorf("transaction %s already settled at %s (replay rejected)", hash, existing.Format(time.RFC3339))
 	}
