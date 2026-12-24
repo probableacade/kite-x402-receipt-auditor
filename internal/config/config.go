@@ -29,9 +29,9 @@ func Load() (Config, error) {
 	}
 	p.AllowedTokens = stringSet(csv(env("ALLOWED_TOKENS", "USDC")), strings.ToUpper)
 	p.AllowedHosts = stringSet(csv(os.Getenv("ALLOWED_RESOURCE_HOSTS")), strings.ToLower)
-	max, ok := new(big.Rat).SetString(env("MAX_PAYMENT_AMOUNT", "100"))
-	if !ok {
-		return Config{}, fmt.Errorf("MAX_PAYMENT_AMOUNT must be a decimal")
+	max, err := parseAmount(env("MAX_PAYMENT_AMOUNT", "100"))
+	if err != nil {
+		return Config{}, err
 	}
 	p.MaxAmount = max
 	skew, err := time.ParseDuration(env("CLOCK_SKEW", "30s"))
@@ -43,6 +43,14 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	return Config{Address: env("LISTEN_ADDR", ":8080"), LedgerPath: env("LEDGER_PATH", "data/ledger.json"), Policy: p}, nil
+}
+
+func parseAmount(raw string) (*big.Rat, error) {
+	amount, ok := new(big.Rat).SetString(raw)
+	if !ok {
+		return nil, fmt.Errorf("MAX_PAYMENT_AMOUNT must be a decimal")
+	}
+	return amount, nil
 }
 
 func env(key, fallback string) string {
