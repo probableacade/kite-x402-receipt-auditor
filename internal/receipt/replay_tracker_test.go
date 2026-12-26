@@ -37,6 +37,29 @@ func TestReplayTracker_PruneExpired(t *testing.T) {
 	if tracker.Size() != 1 {
 		t.Fatalf("expected 1 active entry left, got %d", tracker.Size())
 	}
+
+	if again := tracker.PruneExpired(now); again != 0 {
+		t.Fatalf("expected second prune to be a no-op, got %d", again)
+	}
+}
+
+func TestReplayTracker_PruneAtExactExpiryBoundary(t *testing.T) {
+	ttl := 10 * time.Minute
+	tracker := NewReplayTracker(ttl)
+	now := time.Now()
+
+	// Recorded exactly at the TTL boundary: seenAt + ttl == now, so it must be pruned.
+	_ = tracker.RecordIfUnseen("0x3333333333333333333333333333333333333333333333333333333333333333", now.Add(-ttl))
+	// Recorded just inside the window: must remain active.
+	_ = tracker.RecordIfUnseen("0x4444444444444444444444444444444444444444444444444444444444444444", now.Add(-ttl+time.Second))
+
+	pruned := tracker.PruneExpired(now)
+	if pruned != 1 {
+		t.Fatalf("expected 1 pruned entry at exact boundary, got %d", pruned)
+	}
+	if tracker.Size() != 1 {
+		t.Fatalf("expected 1 active entry left, got %d", tracker.Size())
+	}
 }
 
 func TestFeeRateAuditor_ZeroDeduction(t *testing.T) {
