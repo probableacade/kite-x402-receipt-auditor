@@ -49,6 +49,63 @@ func TestBudgetLimiter_RejectsOverspend(t *testing.T) {
 	}
 }
 
+func TestBudgetLimiter_AllowsExactCapAndRejectsNextSpend(t *testing.T) {
+	limiter := NewBudgetLimiter(big.NewRat(50, 1), 1*time.Hour)
+	now := time.Now()
+	payer := "0x4444444444444444444444444444444444444444"
+
+	err := limiter.CheckAndCharge(payer, "50.0", now)
+	if err != nil {
+		t.Fatalf("expected spend at exact cap to be allowed, got: %v", err)
+	}
+
+	err = limiter.CheckAndCharge(payer, "0.01", now.Add(time.Minute))
+	if err == nil {
+		t.Fatalf("expected spend above exact cap to be rejected, got nil")
+	}
+
+	current, _, err := limiter.GetSpend(payer)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if current != "50.00" {
+		t.Fatalf("expected current spend to remain 50.00, got %s", current)
+	}
+}
+
+func TestBudgetLimiter_RejectsInvalidInputs(t *testing.T) {
+	limiter := NewBudgetLimiter(big.NewRat(50, 1), 1*time.Hour)
+	now := time.Now()
+	payer := "0x5555555555555555555555555555555555555555"
+
+	invalidCases := []struct {
+		name   string
+		payer  string
+		amount string
+	}{
+		{name: "empty payer", payer: "", amount: "10.0"},
+		{name: "empty amount", payer: payer, amount: ""},
+		{name: "malformed amount", payer: payer, amount: "not-a-number"},
+		{name: "negative amount", payer: payer, amount: "-5.0"},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := limiter.CheckAndCharge(tc.payer, tc.amount, now); err == nil {
+				t.Fatalf("expected error for invalid input, got nil")
+			}
+		})
+	}
+
+	current, _, err := limiter.GetSpend(payer)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if current != "0.00" {
+		t.Fatalf("expected invalid inputs not to mutate spend, got %s", current)
+	}
+}
+
 func TestBudgetLimiter_ResetsPeriodAutomatically(t *testing.T) {
 	limiter := NewBudgetLimiter(big.NewRat(50, 1), 1*time.Hour)
 	now := time.Now()
