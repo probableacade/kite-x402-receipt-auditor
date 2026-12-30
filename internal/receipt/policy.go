@@ -23,6 +23,9 @@ var (
 // amount, ClockSkew widens the validity window in both directions, and Now
 // supplies the reference clock (defaulting to time.Now) so callers can inject a
 // deterministic clock in tests.
+//
+// A zero-value Policy is not usable: callers should start from DefaultPolicy
+// (or construct one explicitly) and run Validate before evaluating receipts.
 type Policy struct {
 	AllowedChains map[uint64]bool
 	AllowedTokens map[string]bool
@@ -35,6 +38,8 @@ type Policy struct {
 // DefaultPolicy returns a baseline policy that only accepts receipts for chain
 // 2368 and the USDC token, caps amounts at 100 units, and tolerates 30 seconds
 // of clock skew. AllowedHosts is intentionally empty so host filtering is opt-in.
+//
+// The returned policy passes Validate and uses time.Now as its reference clock.
 func DefaultPolicy() Policy {
 	return Policy{
 		AllowedChains: map[uint64]bool{2368: true},
@@ -50,11 +55,16 @@ func DefaultPolicy() Policy {
 // the receipt is accepted, the reasons it was rejected, and a capped risk score.
 //
 // Every failed check appends a machine-readable reason (for example
-// "invalid_payer", "chain_not_allowed", "amount_exceeds_limit",
+// "missing_receipt_id", "invalid_payer", "invalid_payee",
+// "invalid_transaction_hash", "chain_not_allowed", "token_not_allowed",
+// "invalid_amount", "amount_exceeds_limit", "invalid_resource_url",
 // "resource_host_not_allowed", "issued_in_future", "receipt_expired", or
 // "invalid_validity_window") and adds a weight to the risk score. The receipt is
 // accepted only when no reasons are recorded; the risk score is capped at 100.
-// Evaluations are side-effect free and safe to call concurrently.
+//
+// Evaluations are side-effect free and safe to call concurrently. The reference
+// time is taken from p.Now (falling back to time.Now when nil) and normalized to
+// UTC, so ExpiresAt must be strictly after IssuedAt for the window to be valid.
 func (p Policy) Evaluate(r Receipt) Decision {
 	reasons := make([]string, 0)
 	risk := 0
@@ -118,6 +128,9 @@ func (p Policy) Evaluate(r Receipt) Decision {
 // Validate reports whether the policy is internally consistent before use. It
 // requires at least one allowed chain and token and a strictly positive
 // MaxAmount. AllowedHosts may be empty, and ClockSkew/Now are not validated here.
+//
+// Validate returns a descriptive error for the first violated invariant and nil
+// when the policy is safe to pass to Evaluate.
 func (p Policy) Validate() error {
 	if len(p.AllowedChains) == 0 {
 		return fmt.Errorf("at least one chain must be allowed")
