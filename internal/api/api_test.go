@@ -53,6 +53,15 @@ func TestRejectsUnknownFields(t *testing.T) {
 	}
 }
 
+func TestRejectsMalformedJSON(t *testing.T) {
+	s, _ := testServer(t)
+	rr := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/v1/audits", bytes.NewBufferString(`{"id":`)))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
+	}
+}
+
 func TestStatsReflectAudits(t *testing.T) {
 	s, now := testServer(t)
 	s.Handler().ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/v1/audits", bytes.NewReader(validBody(now))))
